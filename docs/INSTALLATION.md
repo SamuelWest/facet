@@ -407,6 +407,7 @@ Optional: what the install does, how to change it, and the dependency reference.
 - [OpenCV headless build](#opencv-headless-build)
 - [GPU face clustering with RAPIDS cuML](#gpu-face-clustering-with-rapids-cuml)
 - [Apple Silicon (Metal/MPS)](#apple-silicon-metalmps)
+- [AMD graphics on Windows](#amd-graphics-on-windows)
 - [Download sizes](#download-sizes)
 - [Dependencies](#dependencies)
 - [Feature requirements](#feature-requirements)
@@ -872,6 +873,52 @@ If you switched Q-ReAlign on or gave it a weight, `"iqa_extended": {"qrealign": 
 
 Set all three, or auto-tuning moves the chunk size between `min_ram_chunk_size` and
 `max_ram_chunk_size`.
+
+## AMD graphics on Windows
+
+Facet runs on AMD's Windows build of PyTorch, without WSL or Docker. This is a manual install. It was tested on an
+RX 9070 (16 GB) with Windows 11, Python 3.12 and PyTorch 2.11.0 for ROCm 7.13. The commands below are for the RX 9000
+series. AMD publishes builds for other cards in [the same place](https://repo.amd.com/rocm/whl/), but they are untested here.
+
+Run this in PowerShell from a clone, with [uv](https://docs.astral.sh/uv/) installed:
+
+```powershell
+# 1. PyTorch for AMD first, then the rest
+uv venv venv --python 3.12
+uv pip install --python venv\Scripts\python.exe "torch==2.11.0+rocm7.13.0" "torchvision==0.26.0+rocm7.13.0" --index-url https://repo.amd.com/rocm/whl/gfx120X-all/ --extra-index-url https://pypi.org/simple --index-strategy unsafe-best-match
+uv pip install --python venv\Scripts\python.exe -r requirements.lock.txt -r requirements.restricted.lock.txt
+
+# 2. Build the web gallery
+cd client; npm ci; npm run build; cd ..
+
+# 3. Settings for this window (see the table below)
+$env:CPLUS_INCLUDE_PATH = "$PWD\docs\examples\amd-windows-headers"
+$env:MIOPEN_DEBUG_CONV_DIRECT_NAIVE_CONV_FWD = "0"
+$env:MIOPEN_DEBUG_CONV_DIRECT_NAIVE_CONV_BWD = "0"
+$env:MIOPEN_DEBUG_CONV_DIRECT_NAIVE_CONV_WRW = "0"
+
+# 4. Check, then scan
+venv\Scripts\python.exe facet.py --doctor
+venv\Scripts\python.exe facet.py "D:\Photos"
+```
+
+`--doctor` should show `Facet runtime device: cuda` and the name of your card. PyTorch uses the name `cuda` for AMD cards
+too, so the line `CUDA (compiled): None (CPU-only build)` is expected.
+
+| Setting | Why it is needed |
+|---|---|
+| `CPLUS_INCLUDE_PATH` | AMD's build leaves out three C++ headers that it needs to compile code for the card. Without them scans stop with `miopenStatusUnknownError`. AMD has [fixed this](https://github.com/ROCm/rocm-libraries/pull/13437), but not in ROCm 7.13 |
+| `MIOPEN_DEBUG_CONV_DIRECT_NAIVE_CONV_*` | Skips a slow reference method that AMD's library otherwise times for each new photo size. In a test, the first photo of a new size took 1.2 s instead of 5.6 s in TOPIQ, and 2.2 s instead of 12.8 s in BiRefNet |
+
+What to expect:
+
+- **The first scan starts slowly**, because code is compiled for the card once and then kept.
+- **Face detection runs on the processor.** ONNX Runtime has no CUDA support for AMD cards.
+- **Models are reloaded for every group of photos.** Facet reads free card memory from `nvidia-smi`, which AMD cards do not
+  have, so it splits the scan into several passes.
+- **Integrated graphics are not used.** The RX 9000 build has no code for them.
+- **Tagging takes the most time.** With 16 GB of card memory, set `"vlm_batch_size": 16` under `models.qwen3_5_2b` in
+  `scoring_config.json`. It took 0.64 s a photo instead of 1.5 s in a test, and some photos got slightly different tags.
 
 ## Download sizes
 

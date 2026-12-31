@@ -4,6 +4,10 @@ All notable changes to Facet are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- **A guide for AMD graphics cards on Windows** ([AMD graphics on Windows](docs/INSTALLATION.md#amd-graphics-on-windows)). It covers AMD's PyTorch build, the settings it needs, and what stays on the processor. The three small header files that build lacks are included.
+
 ## [1.38.0] "Hors-champ" — 2026-12-30
 
 ### Added
