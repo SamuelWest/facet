@@ -68,7 +68,7 @@ async def api_folders(
 
             # Group by immediate child directory
             prefix_len = len(norm_prefix)
-            dir_data: dict[str, dict] = {}  # dirname -> {count, best_score, best_path}
+            dir_data: dict[str, dict] = {}  # dirname -> {count, best_score, best_path, path}
             has_direct_photos = False
 
             for row in rows:
@@ -90,6 +90,8 @@ async def api_folders(
                         'count': 0,
                         'best_score': -1,
                         'best_path': None,
+                        # A library can mix drives and UNC shares, so each root keeps its own slashes.
+                        'path': norm_prefix + relative[:len(relative) - len(rel_stripped)] + dirname + '/',
                     }
                 entry = dir_data[dirname]
                 entry['count'] += 1
@@ -97,27 +99,13 @@ async def api_folders(
                     entry['best_score'] = score
                     entry['best_path'] = row['path']  # Keep original path for thumbnail URL
 
-            # Determine the actual prefix for child paths (including leading slashes)
-            if not norm_prefix:
-                # At root level, detect common leading slashes from paths
-                sample = _normalize_path(rows[0]['path']) if rows else ''
-                leading = ''
-                for ch in sample:
-                    if ch == '/':
-                        leading += '/'
-                    else:
-                        break
-                effective_prefix = leading
-            else:
-                effective_prefix = norm_prefix
-
             # Build response
             folders = []
             for dirname in sorted(dir_data.keys(), key=str.lower):
                 entry = dir_data[dirname]
                 folders.append({
                     'name': dirname,
-                    'path': effective_prefix + dirname + '/',
+                    'path': entry['path'],
                     'photo_count': entry['count'],
                     'cover_photo_path': entry['best_path'],
                 })

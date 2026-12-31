@@ -4,6 +4,10 @@ All notable changes to Facet are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Folders open at the root of a library that mixes a Windows drive and a network share.** The folder view gave every root folder the leading slashes of the first photo's path, so the folders of the other kind opened empty.
+
 ## [1.38.0] "Hors-champ" — 2026-12-30
 
 ### Added

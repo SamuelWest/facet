@@ -203,6 +203,21 @@ class TestFolders:
         assert body["folders"] == []
         assert body["has_direct_photos"] is False
 
+    def test_root_paths_open_when_drive_and_unc_share_are_mixed(self, client, tmp_path):
+        """Each root folder's path lists that folder's own photos."""
+        db_path = str(tmp_path / "test.db")
+        _make_db(db_path, [
+            {"path": "D:\\pics\\a.jpg", "aggregate": 7.0},
+            {"path": "\\\\nas\\share\\b.jpg", "aggregate": 8.0},
+        ])
+        p_conn, p_vis, p_from, p_hide = _patch_folders(db_path)
+        with p_conn, p_vis, p_from, p_hide:
+            roots = client.get("/api/folders").json()["folders"]
+            children = [client.get("/api/folders", params={"prefix": r["path"]}).json()["folders"] for r in roots]
+
+        assert [r["path"] for r in roots] == ["D:/", "//nas/"]
+        assert [[c["name"] for c in level] for level in children] == [["pics"], ["share"]]
+
     def test_backslash_normalization(self, client, tmp_path):
         db = str(tmp_path / "folders.db")
         _make_db(db, [
